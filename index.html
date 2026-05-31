@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>オンラインじゃんけん</title>
+<style>
+  :root{
+    --bg:#f3f4f8; --card:#ffffff; --ink:#1f2430; --sub:#6b7280;
+    --line:#e5e7eb; --accent:#4f6ef7; --accent-d:#3b56d6;
+    --win:#16a34a; --lose:#dc2626; --tie:#9ca3af;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.6;
+    display:flex; justify-content:center; padding:20px 14px 60px;
+  }
+  #app{width:100%; max-width:460px;}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:22px 20px; box-shadow:0 6px 24px rgba(20,30,60,.06); margin-top:14px;
+  }
+  h1{font-size:20px; margin:4px 0 2px; text-align:center;}
+  .lead{color:var(--sub); font-size:13px; text-align:center; margin:0 0 6px;}
+  h2{font-size:16px; margin:0 0 10px;}
+  label{display:block; font-size:13px; color:var(--sub); margin:14px 0 6px;}
+  input[type=text]{
+    width:100%; padding:11px 12px; font-size:15px; border:1px solid var(--line);
+    border-radius:10px; outline:none;
+  }
+  input[type=text]:focus{border-color:var(--accent);}
+  .pick-row{
+    display:flex; align-items:center; gap:8px; margin:8px 0;
+  }
+  .pick-row .rlabel{width:54px; font-size:13px; color:var(--sub);}
+  .hand-btn{
+    flex:1; font-size:24px; padding:8px 0; border:2px solid var(--line);
+    background:#fff; border-radius:12px; cursor:pointer; transition:.12s;
+  }
+  .hand-btn:hover{border-color:#c7cdd8;}
+  .hand-btn.sel{border-color:var(--accent); background:#eef2ff;}
+  .hand-btn .cap{display:block; font-size:11px; color:var(--sub); margin-top:2px;}
+  button.primary{
+    width:100%; margin-top:18px; padding:13px; font-size:15px; font-weight:700;
+    color:#fff; background:var(--accent); border:none; border-radius:12px; cursor:pointer;
+  }
+  button.primary:hover{background:var(--accent-d);}
+  button.primary:disabled{background:#c2c8d6; cursor:not-allowed;}
+  button.ghost{
+    width:100%; margin-top:10px; padding:11px; font-size:14px;
+    color:var(--accent); background:#fff; border:1px solid var(--accent); border-radius:12px; cursor:pointer;
+  }
+  .linkbox{
+    display:flex; gap:8px; margin-top:8px;
+  }
+  .linkbox input{flex:1; font-size:13px; color:var(--sub);}
+  .copybtn{padding:0 14px; border:1px solid var(--accent); background:#fff; color:var(--accent); border-radius:10px; cursor:pointer; font-size:13px; white-space:nowrap;}
+  .hint{font-size:12px; color:var(--sub); margin-top:10px;}
+  .status{
+    font-size:13px; text-align:center; padding:10px; border-radius:10px;
+    background:#f0f3ff; color:var(--accent-d); margin-top:14px;
+  }
+  .spin{display:inline-block; width:14px; height:14px; border:2px solid #c7cdd8; border-top-color:var(--accent); border-radius:50%; animation:sp .8s linear infinite; vertical-align:-2px; margin-right:6px;}
+  @keyframes sp{to{transform:rotate(360deg);}}
+  .result-head{text-align:center; padding:8px 0 4px;}
+  .result-head .big{font-size:30px; font-weight:800; margin:6px 0;}
+  .result-head .big.win{color:var(--win);}
+  .result-head .big.lose{color:var(--lose);}
+  .rounds{margin-top:14px; border-top:1px solid var(--line);}
+  .rnd{display:flex; align-items:center; justify-content:center; gap:14px; padding:9px 0; border-bottom:1px solid var(--line); font-size:15px;}
+  .rnd .n{width:64px; color:var(--sub); font-size:12px; text-align:right;}
+  .rnd .h{font-size:22px; width:38px; text-align:center;}
+  .rnd .vs{color:var(--sub); font-size:12px;}
+  .rnd .o{width:64px; font-size:12px; font-weight:700;}
+  .rnd .o.A{color:var(--accent-d);} .rnd .o.B{color:#b45309;} .rnd .o.tie{color:var(--tie);}
+  .rnd.decided{background:#f6fbf7;}
+  .err{background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; padding:12px; border-radius:10px; font-size:13px; margin-top:12px;}
+  .setup{background:#fffbeb; border:1px solid #fde68a; color:#92400e; padding:14px; border-radius:12px; font-size:13px;}
+  .setup code{background:#fff7e0; padding:1px 5px; border-radius:4px;}
+  .footer{text-align:center; margin-top:18px; font-size:11px; color:#aab;}
+  .name{font-weight:700;}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>✊✌✋ オンラインじゃんけん</h1>
+  <p class="lead">離れた友達と、リンクひとつで勝負を決める</p>
+  <div id="screen" class="card">
+    <div class="status"><span class="spin"></span>読み込み中…</div>
+  </div>
+  <div class="footer">友達同士で勝敗を決めるためのミニサイト</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, get, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+/* ============================================================
+   ★★★ ここにあなたの Firebase 設定を貼り付けてください ★★★
+   （手順は「セットアップ手順書」を見てください）
+   ============================================================ */
+const firebaseConfig = {
+  apiKey: "AIzaSyCiM9HZJmzHPr-NiNmQ4IPnpc4GRfmJnUo",
+  authDomain: "janken-c8ee5.firebaseapp.com",
+  databaseURL: "https://janken-c8ee5-default-rtdb.firebaseio.com",
+  projectId: "janken-c8ee5",
+  storageBucket: "janken-c8ee5.firebasestorage.app",
+  messagingSenderId: "567294170207",
+  appId: "1:567294170207:web:5d460675dfcb9195fd77ea"
+};
+/* ============================================================ */
+
+const HANDS = [
+  { key: "rock",     emoji: "✊", label: "グー" },
+  { key: "scissors", emoji: "✌", label: "チョキ" },
+  { key: "paper",    emoji: "✋", label: "パー" },
+];
+const EMO = Object.fromEntries(HANDS.map(h => [h.key, h.emoji]));
+const LAB = Object.fromEntries(HANDS.map(h => [h.key, h.label]));
+const N_HANDS = 5;
+
+const screen = document.getElementById("screen");
+const isConfigured = !firebaseConfig.databaseURL.includes("PASTE_YOUR");
+
+/* ---------- ロジック（手の勝敗・決着） ---------- */
+// x が y に勝つ？
+function beats(x, y){
+  return (x==="rock"&&y==="scissors") || (x==="scissors"&&y==="paper") || (x==="paper"&&y==="rock");
+}
+// 決定的乱数（両者が同じ結果を再現できるように）
+function mulberry32(a){
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+async function sha256Hex(str){
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,"0")).join("");
+}
+// 5手 + あいこ時の決定的ランダム継続
+function resolveGame(handsA, handsB, seedHex){
+  const rounds = [];
+  for (let i = 0; i < handsA.length; i++){
+    const a = handsA[i], b = handsB[i];
+    const outcome = a===b ? "tie" : (beats(a,b) ? "A" : "B");
+    rounds.push({ a, b, outcome, type:"manual" });
+    if (outcome !== "tie") return { winner: outcome, rounds, decidedIndex: rounds.length-1 };
+  }
+  // 全部あいこ → seed から決定的にランダム継続
+  const rng = mulberry32(parseInt(seedHex.slice(0,8), 16) >>> 0);
+  for (let n = 0; n < 200; n++){
+    const a = HANDS[Math.floor(rng()*3)].key;
+    const b = HANDS[Math.floor(rng()*3)].key;
+    const outcome = a===b ? "tie" : (beats(a,b) ? "A" : "B");
+    rounds.push({ a, b, outcome, type:"random" });
+    if (outcome !== "tie") return { winner: outcome, rounds, decidedIndex: rounds.length-1 };
+  }
+  return { winner: "draw", rounds, decidedIndex: -1 };
+}
+
+/* ---------- 端末ごとの記憶（自分の役割・秘密の手） ---------- */
+function localKey(id){ return "janken:" + id; }
+function loadLocal(id){
+  try { return JSON.parse(localStorage.getItem(localKey(id)) || "null"); } catch(e){ return null; }
+}
+function saveLocal(id, data){ localStorage.setItem(localKey(id), JSON.stringify(data)); }
+
+/* ---------- 画面表示ヘルパ ---------- */
+function show(html){ screen.innerHTML = html; }
+function rid(){ return Math.random().toString(36).slice(2,8) + Math.random().toString(36).slice(2,6); }
+function randHex(len){
+  const a = new Uint8Array(len); crypto.getRandomValues(a);
+  return [...a].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+function pickerHTML(){
+  let rows = "";
+  for (let i = 0; i < N_HANDS; i++){
+    let btns = HANDS.map(h =>
+      `<button type="button" class="hand-btn" data-round="${i}" data-hand="${h.key}">${h.emoji}<span class="cap">${h.label}</span></button>`
+    ).join("");
+    rows += `<div class="pick-row"><span class="rlabel">${i+1}回目</span>${btns}</div>`;
+  }
+  return rows;
+}
+function wirePicker(onChange){
+  screen.querySelectorAll(".hand-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const r = btn.dataset.round;
+      screen.querySelectorAll(`.hand-btn[data-round="${r}"]`).forEach(b => b.classList.remove("sel"));
+      btn.classList.add("sel");
+      onChange && onChange();
+    });
+  });
+}
+function readPicks(){
+  const picks = [];
+  for (let i = 0; i < N_HANDS; i++){
+    const sel = screen.querySelector(`.hand-btn[data-round="${i}"].sel`);
+    if (!sel) return null;
+    picks.push(sel.dataset.hand);
+  }
+  return picks;
+}
+
+/* ---------- Firebase ---------- */
+let db = null;
+if (isConfigured){
+  try { db = getDatabase(initializeApp(firebaseConfig)); }
+  catch(e){ console.error(e); }
+}
+function gameRef(id){ return ref(db, "games/" + id); }
+
+/* ============================================================
+   画面の流れ
+   ============================================================ */
+function start(){
+  if (!isConfigured){ return renderSetupNeeded(); }
+  const id = new URLSearchParams(location.search).get("g");
+  if (!id){ return renderCreate(); }
+  // 既存ゲームを購読
+  onValue(gameRef(id), snap => {
+    const game = snap.val();
+    renderGame(id, game);
+  }, err => {
+    show(`<div class="err">接続エラー：${err.message}<br>Firebaseの設定とデータベースのルールを確認してください。</div>`);
+  });
+}
+
+function renderSetupNeeded(){
+  show(`
+    <div class="setup">
+      <b>セットアップが必要です</b><br><br>
+      このファイルの <code>firebaseConfig</code> に、あなたのFirebase設定を貼り付けてください。
+      手順は同じフォルダの「<b>セットアップ手順書</b>」を見てください。設定後にこのページを開き直すと使えるようになります。
+    </div>
+  `);
+}
+
+/* --- Aさん：新規作成 --- */
+function renderCreate(){
+  show(`
+    <h2>新しいじゃんけんを作る</h2>
+    <p class="lead" style="text-align:left;margin:0 0 4px;color:var(--sub)">あなた（先手）の手を5つ決めます。1回目から順に勝負し、最初に差がついた手で決着します（あいこは次の手へ）。</p>
+    <label>あなたの名前</label>
+    <input type="text" id="nameA" maxlength="12" placeholder="例：たろう" />
+    <label>5回ぶんの手を選ぶ</label>
+    ${pickerHTML()}
+    <label>開始用パスワード（あなただけが知っておく言葉）</label>
+    <input type="text" id="keyword" maxlength="20" placeholder="例：あさひ123" />
+    <p class="hint">2人とも手を入れ終わったら、このパスワードを入れて「開始」を押すと結果が出ます。</p>
+    <button class="primary" id="createBtn" disabled>リンクを作る</button>
+  `);
+  const refresh = () => {
+    const ok = readPicks() && screen.querySelector("#nameA").value.trim() && screen.querySelector("#keyword").value.trim();
+    screen.querySelector("#createBtn").disabled = !ok;
+  };
+  wirePicker(refresh);
+  screen.querySelector("#nameA").addEventListener("input", refresh);
+  screen.querySelector("#keyword").addEventListener("input", refresh);
+  screen.querySelector("#createBtn").addEventListener("click", async () => {
+    const handsA = readPicks();
+    const nameA = screen.querySelector("#nameA").value.trim() || "Aさん";
+    const keyword = screen.querySelector("#keyword").value.trim();
+    const id = rid();
+    const salt = randHex(8);
+    const commitment = await sha256Hex(JSON.stringify(handsA) + "|" + salt);
+    const keywordHash = await sha256Hex(keyword);
+    try {
+      await set(gameRef(id), {
+        status: "waiting_b",
+        createdAt: Date.now(),
+        nameA, commitment, keywordHash,
+      });
+    } catch(e){
+      return show(`<div class="err">作成に失敗しました：${e.message}<br>データベースのルール設定を確認してください。</div>`);
+    }
+    // 自分の手と塩は端末に保存（開始時に公開する）
+    saveLocal(id, { role:"A", handsA, salt });
+    history.replaceState(null, "", "?g=" + id);
+    onValue(gameRef(id), snap => renderGame(id, snap.val()));
+  });
+}
+
+/* --- ゲーム画面（状態で出し分け） --- */
+function renderGame(id, game){
+  if (!game){
+    return show(`<div class="err">このじゃんけんは見つかりませんでした。リンクが正しいか確認してください。</div>`);
+  }
+  const me = loadLocal(id);
+  const myRole = me && me.role;
+  const link = location.origin + location.pathname + "?g=" + id;
+
+  // 終了 → 全員に結果
+  if (game.status === "finished"){
+    return renderResult(id, game, myRole);
+  }
+
+  // 自分がA
+  if (myRole === "A"){
+    if (game.status === "waiting_b"){
+      return show(`
+        <h2>友達にリンクを送ろう</h2>
+        <p class="lead" style="text-align:left;color:var(--sub);margin:0 0 8px;">あなたの手は登録できました。下のリンクを友達に送って、相手の手を入れてもらいましょう。</p>
+        <div class="linkbox">
+          <input type="text" id="lnk" value="${link}" readonly />
+          <button class="copybtn" id="cp">コピー</button>
+        </div>
+        <div class="status"><span class="spin"></span><span class="name">${esc(game.nameA)}</span> 登録済み・相手の入力を待っています</div>
+      `), wireCopy(link);
+    }
+    if (game.status === "ready"){
+      return show(`
+        <h2>じゃんけん開始</h2>
+        <p class="lead" style="text-align:left;color:var(--sub);margin:0 0 8px;">2人とも手がそろいました（<span class="name">${esc(game.nameA)}</span> vs <span class="name">${esc(game.nameB||"Bさん")}</span>）。合言葉を入れて開始すると結果が出ます。</p>
+        <label>開始用パスワード</label>
+        <input type="text" id="kw" maxlength="20" placeholder="作成時に決めたパスワード" />
+        <button class="primary" id="go">じゃんけん開始！</button>
+        <div id="kwerr"></div>
+      `), wireStart(id, game, me);
+    }
+  }
+
+  // 自分がB
+  if (myRole === "B"){
+    return show(`
+      <div class="status">手を登録しました。<span class="name">${esc(game.nameA)}</span> さんが開始するのを待っています…<br><span class="spin"></span>このページは開いたままでOK。決まると自動で結果が出ます。</div>
+    `);
+  }
+
+  // まだ役割なし
+  if (game.status === "waiting_b"){
+    return renderJoinB(id, game);
+  }
+  // ready だが自分は部外者
+  return show(`<div class="status"><span class="spin"></span>2人の手はそろいました。<span class="name">${esc(game.nameA)}</span> さんの開始を待っています。</div>`);
+}
+
+/* --- Bさん：参加して手を入れる --- */
+function renderJoinB(id, game){
+  show(`
+    <h2><span class="name">${esc(game.nameA)}</span> さんからの挑戦！</h2>
+    <p class="lead" style="text-align:left;color:var(--sub);margin:0 0 4px;">相手の手は伏せられています（見えません）。あなた（後手）の手を5つ決めましょう。</p>
+    <label>あなたの名前</label>
+    <input type="text" id="nameB" maxlength="12" placeholder="例：はなこ" />
+    <label>5回ぶんの手を選ぶ</label>
+    ${pickerHTML()}
+    <button class="primary" id="joinBtn" disabled>この手で登録する</button>
+  `);
+  const refresh = () => {
+    screen.querySelector("#joinBtn").disabled = !(readPicks() && screen.querySelector("#nameB").value.trim());
+  };
+  wirePicker(refresh);
+  screen.querySelector("#nameB").addEventListener("input", refresh);
+  screen.querySelector("#joinBtn").addEventListener("click", async () => {
+    const handsB = readPicks();
+    const nameB = screen.querySelector("#nameB").value.trim() || "Bさん";
+    // 二重参加チェック
+    const fresh = (await get(gameRef(id))).val();
+    if (!fresh || fresh.status !== "waiting_b"){
+      return show(`<div class="err">この勝負はすでに相手が決まっているか、終了しています。</div>`);
+    }
+    try {
+      await update(gameRef(id), { nameB, handsB, status: "ready" });
+    } catch(e){
+      return show(`<div class="err">登録に失敗しました：${e.message}</div>`);
+    }
+    saveLocal(id, { role:"B" });
+  });
+}
+
+function wireCopy(link){
+  const btn = screen.querySelector("#cp");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(link); btn.textContent = "コピー済"; setTimeout(()=>btn.textContent="コピー",1500); }
+    catch(e){ screen.querySelector("#lnk").select(); }
+  });
+}
+
+function wireStart(id, game, me){
+  wireCopy(location.origin + location.pathname + "?g=" + id);
+  const go = screen.querySelector("#go");
+  go.addEventListener("click", async () => {
+    const kw = screen.querySelector("#kw").value.trim();
+    const errBox = screen.querySelector("#kwerr");
+    const h = await sha256Hex(kw);
+    if (h !== game.keywordHash){
+      errBox.innerHTML = `<div class="err">パスワードが違います。</div>`; return;
+    }
+    if (!me || !me.handsA || !me.salt){
+      errBox.innerHTML = `<div class="err">この端末に手の記録がありません。作成したのと同じ端末・ブラウザで開始してください。</div>`; return;
+    }
+    go.disabled = true; go.textContent = "判定中…";
+    // 自分の手を公開（コミットメントと一致するはず）
+    try {
+      await update(gameRef(id), { revealA: { handsA: me.handsA, salt: me.salt }, status: "finished" });
+    } catch(e){
+      go.disabled = false; go.textContent = "じゃんけん開始！";
+      errBox.innerHTML = `<div class="err">開始に失敗しました：${e.message}</div>`;
+    }
+  });
+}
+
+/* --- 結果画面 --- */
+async function renderResult(id, game, myRole){
+  const handsA = game.revealA && game.revealA.handsA;
+  const handsB = game.handsB;
+  const salt = game.revealA && game.revealA.salt;
+  if (!handsA || !handsB){
+    return show(`<div class="err">結果データが不完全です。</div>`);
+  }
+  // 公平性チェック：公開された手がコミットメントと一致するか
+  const check = await sha256Hex(JSON.stringify(handsA) + "|" + salt);
+  const fair = (check === game.commitment);
+  const seed = await sha256Hex(salt + JSON.stringify(handsA) + JSON.stringify(handsB));
+  const res = resolveGame(handsA, handsB, seed);
+
+  const nameA = game.nameA || "Aさん", nameB = game.nameB || "Bさん";
+  let headline, cls = "";
+  if (res.winner === "draw"){ headline = "引き分け"; }
+  else {
+    const wname = res.winner === "A" ? nameA : nameB;
+    headline = `${wname} の勝ち！`;
+    if (myRole === "A") cls = res.winner === "A" ? "win" : "lose";
+    if (myRole === "B") cls = res.winner === "B" ? "win" : "lose";
+  }
+
+  let rows = "";
+  res.rounds.forEach((r, i) => {
+    const decided = i === res.decidedIndex;
+    const oTxt = r.outcome === "tie" ? "あいこ" : (r.outcome === "A" ? nameA : nameB) + "の勝ち";
+    const oCls = r.outcome === "tie" ? "tie" : r.outcome;
+    const tag = r.type === "random" ? "追加" : (i+1) + "回目";
+    rows += `<div class="rnd ${decided?"decided":""}">
+      <span class="n">${tag}</span>
+      <span class="h">${EMO[r.a]}</span><span class="vs">vs</span><span class="h">${EMO[r.b]}</span>
+      <span class="o ${oCls}">${decided?"▶ ":""}${oTxt}</span>
+    </div>`;
+  });
+
+  show(`
+    <div class="result-head">
+      <div style="font-size:13px;color:var(--sub)">${esc(nameA)} <span class="vs">vs</span> ${esc(nameB)}</div>
+      <div class="big ${cls}">${esc(headline)}</div>
+      <div style="font-size:12px;color:var(--sub)">左＝${esc(nameA)} / 右＝${esc(nameB)}</div>
+    </div>
+    <div class="rounds">${rows}</div>
+    ${fair ? "" : `<div class="err">注意：公開された手が最初の登録と一致しません。結果が改ざんされた可能性があります。</div>`}
+    <button class="ghost" id="again">もう一度あそぶ</button>
+  `);
+  screen.querySelector("#again").addEventListener("click", () => {
+    location.href = location.origin + location.pathname;
+  });
+}
+
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+
+start();
+</script>
+</body>
+</html>
